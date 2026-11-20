@@ -13,10 +13,6 @@ using Yuuki.Game.Graphics.Text;
 
 namespace Yuuki.Game.Graphics.UserInterface.Results;
 
-/// <summary>
-/// One row per judgement: its count, how many of those were early or late, and a bar showing its
-/// share of all notes. Counts and bars roll up together as <see cref="Progress"/> goes 0 -> 1.
-/// </summary>
 public partial class JudgementBreakdown : FlowContainer
 {
     private static readonly HitResult[] shown_results = { HitResult.Bloom, HitResult.Critical, HitResult.Break, HitResult.Hit, HitResult.Miss };
@@ -31,7 +27,13 @@ public partial class JudgementBreakdown : FlowContainer
     public const float COMPACT_ROW_HEIGHT = 30;
     public const float COMPACT_ROW_SPACING = 4;
 
+    /// <summary>
+    /// Between the rows and the whole run's early and late, on top of the rows' spacing.
+    /// </summary>
+    public const float BALANCE_GAP = 8;
+
     private readonly Row[] rows;
+    private readonly TimingBalance balance;
     private bool compact;
 
     public JudgementBreakdown(GameplayResult result, YuukiColorPalette palette)
@@ -43,6 +45,13 @@ public partial class JudgementBreakdown : FlowContainer
         rows = new Row[shown_results.Length];
         for (int i = 0; i < shown_results.Length; i++)
             Add(rows[i] = new Row(shown_results[i], result, palette));
+
+        Add(balance = new TimingBalance(palette)
+        {
+            Margin = new MarginPadding { Top = BALANCE_GAP }
+        });
+
+        showBalance(result);
     }
 
     /// <summary>
@@ -67,7 +76,8 @@ public partial class JudgementBreakdown : FlowContainer
     /// <summary>
     /// How tall it is when it isn't <see cref="Compact"/>, whether it is or not.
     /// </summary>
-    public float FullHeight => rows.Length * ROW_HEIGHT + Math.Max(0, rows.Length - 1) * ROW_SPACING;
+    public float FullHeight => rows.Length * ROW_HEIGHT + Math.Max(0, rows.Length - 1) * ROW_SPACING
+                               + (balance.Alpha > 0 ? ROW_SPACING + BALANCE_GAP + TimingBalance.HEIGHT : 0);
 
     /// <summary>
     /// Fills in how many of each were early or late, from <paramref name="result"/>'s judgements (a saved play's come in
@@ -77,7 +87,42 @@ public partial class JudgementBreakdown : FlowContainer
     {
         foreach (Row row in rows)
             row.ShowTiming(result);
+
+        showBalance(result);
     }
+
+    // Out of the flow until there are judgements to count: a saved play without its replay never has them.
+    private void showBalance(GameplayResult result)
+    {
+        bool known = result.Judgements.Count > 0;
+        balance.Alpha = known ? 1 : 0;
+
+        if (!known)
+            return;
+
+        int early = 0, late = 0;
+
+        foreach (HitResult hitResult in shown_results)
+        {
+            if (hitResult == HitResult.Miss)
+                continue;
+
+            early += result.EarlyCount(hitResult);
+            late += result.LateCount(hitResult);
+        }
+
+        balance.Set(early, late);
+    }
+
+    /// <summary>
+    /// The whole run's early and late, under the rows (tests).
+    /// </summary>
+    public TimingBalance Balance => balance;
+
+    /// <summary>
+    /// The early/late split of <paramref name="result"/>'s row; none for a Miss (tests).
+    /// </summary>
+    public TimingSplitBar? SplitOf(HitResult result) => rows[Array.IndexOf(shown_results, result)].Split;
 
     /// <summary>
     /// How far the counts and bars have rolled up, 0–1.
@@ -88,6 +133,8 @@ public partial class JudgementBreakdown : FlowContainer
         {
             foreach (Row row in rows)
                 row.Progress = value;
+
+            balance.Progress = value;
         }
     }
 
@@ -95,14 +142,13 @@ public partial class JudgementBreakdown : FlowContainer
     {
         private const float label_width = 130;
         private const float count_width = 90;
-        private const float timing_width = 170;
 
         private readonly HitResult hitResult;
         private readonly int count;
         private readonly float share;
 
         private readonly SpriteText countText;
-        private readonly SpriteText timingText;
+        private readonly TimingSplitBar? split;
         private readonly Drawable bar;
 
         public Row(HitResult hitResult, GameplayResult result, YuukiColorPalette palette)
@@ -118,6 +164,17 @@ public partial class JudgementBreakdown : FlowContainer
 
             // A Bloom's dot and bar take the heroes' rainbow, moving.
             bool rainbow = hitResult == HitResult.Bloom;
+
+            // A miss has no press to time, so it has no split.
+            split = hitResult == HitResult.Miss
+                ? null
+                : new TimingSplitBar(palette)
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    X = label_width + count_width + 20,
+                    Alpha = 0
+                };
 
             Children = new Drawable[]
             {
@@ -156,14 +213,6 @@ public partial class JudgementBreakdown : FlowContainer
                     Font = YuukiFontUsage.GetFontUsage(Typeface.Quicksand, 24, FontWeight.Bold),
                     Color = color
                 },
-                timingText = new SpriteText
-                {
-                    Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.CentreLeft,
-                    X = label_width + count_width + 20,
-                    Font = YuukiFontUsage.GetFontUsage(Typeface.Quicksand, 16, FontWeight.Regular),
-                    Color = ResultsInk.Secondary(palette)
-                },
                 // Share-of-notes bar, filling the rest of the row.
                 new Container
                 {
@@ -171,7 +220,7 @@ public partial class JudgementBreakdown : FlowContainer
                     Origin = Anchor.CentreLeft,
                     RelativeSizeAxes = Axes.X,
                     Height = 10,
-                    Padding = new MarginPadding { Left = label_width + count_width + 20 + timing_width },
+                    Padding = new MarginPadding { Left = label_width + count_width + 20 + TimingSplitBar.WIDTH },
                     Child = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
@@ -202,13 +251,23 @@ public partial class JudgementBreakdown : FlowContainer
                 }
             };
 
+            if (split != null)
+                Add(split);
+
             ShowTiming(result);
         }
 
-        // A miss has no meaningful press timing (it was never pressed), so it skips the split.
-        public void ShowTiming(GameplayResult result) => timingText.Text = hitResult == HitResult.Miss || result.Judgements.Count == 0
-            ? ""
-            : $"Early {result.EarlyCount(hitResult)}  ·  Late {result.LateCount(hitResult)}";
+        public TimingSplitBar? Split => split;
+
+        // Shown once there are judgements to count.
+        public void ShowTiming(GameplayResult result)
+        {
+            if (split == null)
+                return;
+
+            split.Alpha = result.Judgements.Count > 0 ? 1 : 0;
+            split.Set(result.EarlyCount(hitResult), result.LateCount(hitResult));
+        }
 
         public float Progress
         {
@@ -216,6 +275,9 @@ public partial class JudgementBreakdown : FlowContainer
             {
                 countText.Text = ((int)MathF.Round(count * value)).ToString("N0");
                 bar.Width = share * value;
+
+                if (split != null)
+                    split.Progress = value;
             }
         }
 
