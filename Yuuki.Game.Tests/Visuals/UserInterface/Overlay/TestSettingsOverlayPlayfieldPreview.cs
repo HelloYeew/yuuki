@@ -9,15 +9,21 @@ using Sakura.Framework.Graphics.Drawables;
 using Sakura.Framework.Testing;
 using Yuuki.Game.Configurations;
 using Yuuki.Game.Gameplay;
+using Yuuki.Game.Graphics;
 using Yuuki.Game.Graphics.Colors;
 using Yuuki.Game.Graphics.UserInterface;
 using Yuuki.Game.Graphics.UserInterface.Overlay;
 
 namespace Yuuki.Game.Tests.Visuals.UserInterface.Overlay;
 
+/// <summary>
+/// On a phone, changing where the playfield goes flashes its outline up over the settings, dimming them. A computer's
+/// live game beside the Gameplay rows shows it instead, so there's no flash there.
+/// </summary>
 public partial class TestSettingsOverlayPlayfieldPreview : TestScene
 {
     private readonly YuukiConfigManager config = new YuukiInMemoryConfigManager();
+    private readonly GameLayout layout = new GameLayout();
 
     private SettingsOverlay overlay = null!;
     private PlayfieldAdjustmentContainer preview = null!;
@@ -28,10 +34,12 @@ public partial class TestSettingsOverlayPlayfieldPreview : TestScene
     {
         Cache<IYuukiColorProvider>(new DefaultYuukiColorProvider());
         Cache(config);
+        Cache(layout);
     }
 
-    private void open()
+    private void open(bool phone = true)
     {
+        AddStep(phone ? "a phone" : "a computer", () => layout.Current.Value = phone ? DisplayLayout.Phone : DisplayLayout.Desktop);
         AddStep("open settings", () =>
         {
             Clear();
@@ -41,7 +49,8 @@ public partial class TestSettingsOverlayPlayfieldPreview : TestScene
         AddUntilStep("loaded", () => overlay.IsLoaded);
         AddStep("find the preview and the settings", () =>
         {
-            preview = all(overlay).OfType<PlayfieldAdjustmentContainer>().Single();
+            // The overlay's own, not one in a live game.
+            preview = all(overlay).OfType<PlayfieldAdjustmentContainer>().Single(p => p.Parent == overlay);
             // The settings are the layer holding everything else, the back button included.
             settings = (Container)all(overlay).OfType<LeftBottomShearButton>().Single().Parent!;
         });
@@ -66,6 +75,17 @@ public partial class TestSettingsOverlayPlayfieldPreview : TestScene
         AddUntilStep("the preview shows", () => preview.Alpha > 0);
         AddUntilStep("the settings dim", () => settings.Alpha < 1);
         AddStep($"put {setting} back", () => config.Get<double>(setting).Value = config.Get<double>(setting).Default);
+    }
+
+    [Test]
+    public void TestNoFlashOnAComputer()
+    {
+        open(phone: false);
+        AddStep("change the playfield's size", () => config.Get<double>(YuukiSetting.PlayfieldSize).Value = 0.7);
+        AddWaitStep("a while", 10);
+        AddAssert("no flash", () => preview.Alpha == 0);
+        AddAssert("settings at full", () => settings.Alpha == 1);
+        AddStep("put it back", () => config.Get<double>(YuukiSetting.PlayfieldSize).Value = config.Get<double>(YuukiSetting.PlayfieldSize).Default);
     }
 
     [Test]

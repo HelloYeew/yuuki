@@ -108,7 +108,7 @@ public partial class YuukiBackground : Container
     /// <summary>
     /// Gaussian sigma at 100% gameplay blur (<see cref="YuukiSetting.BackgroundBlur"/>)
     /// </summary>
-    private const float gameplay_blur_max_strength = 25f;
+    public const float MAX_GAMEPLAY_BLUR = 25f;
 
     private float currentBlurStrength;
     private float targetBlurStrength;
@@ -367,7 +367,7 @@ public partial class YuukiBackground : Container
         // restart a 500 ms ease each frame and never arrive. Retargeting in place is the correct
         // behaviour here. The discrete on/off case is handled by SetGameplayDim instead.
         float dim = gameplayDimActive ? Math.Clamp((backgroundDim?.Value ?? 0) / 100f, 0f, 1f) : 0f;
-        dimBox.FadeTo(perceivedDimAlpha(dim), fade_duration, Easing.OutQuint);
+        dimBox.FadeTo(PerceivedDimAlpha(dim), fade_duration, Easing.OutQuint);
     }
 
     /// <summary>
@@ -376,7 +376,7 @@ public partial class YuukiBackground : Container
     /// (1 − a)^(1/2.2) of the perceived brightness: 50% alpha only looked ~27% darker. Inverting that
     /// makes the setting read as it says — 50% is half as bright.
     /// </summary>
-    private static float perceivedDimAlpha(float dim) => 1 - MathF.Pow(1 - dim, 2.2f);
+    public static float PerceivedDimAlpha(float dim) => 1 - MathF.Pow(1 - dim, 2.2f);
 
     /// <summary>
     /// Applies the configured play background — dim, blur and whether the video shows — while the
@@ -421,7 +421,7 @@ public partial class YuukiBackground : Container
         if (gameplayDimActive)
         {
             // Play screens use the gameplay blur amount, not song select's on/off blur.
-            targetBlurStrength = Math.Clamp((gameplayBlur?.Value ?? 0) / 100f, 0f, 1f) * gameplay_blur_max_strength;
+            targetBlurStrength = Math.Clamp((gameplayBlur?.Value ?? 0) / 100f, 0f, 1f) * MAX_GAMEPLAY_BLUR;
             return;
         }
 

@@ -52,10 +52,22 @@ public partial class GameplayContainer : Container
 
     private double preempt = 750;
 
+    private double leadInTime = 2000;
+
     /// <summary>
-    /// Lead-in before time 0, forwarded to the clock container. Set before the container loads.
+    /// Lead-in before time 0, forwarded to the clock container: it's what the next <see cref="Restart"/> starts from.
     /// </summary>
-    public double LeadInTime { get; set; } = 2000;
+    public double LeadInTime
+    {
+        get => leadInTime;
+        set
+        {
+            leadInTime = value;
+
+            if (clockContainer.IsNotNull())
+                clockContainer.LeadInTime = value;
+        }
+    }
 
     /// <summary>
     /// What the HUD's progress bar spans, in ms. Set before load to the track's length when there is

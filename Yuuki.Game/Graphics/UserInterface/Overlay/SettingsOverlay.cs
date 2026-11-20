@@ -83,6 +83,12 @@ public partial class SettingsOverlay : FocusedOverlayContainer
     private LeftBottomShearButton backButton = null!;
     private YuukiScrollableContainer scroll = null!;
     private PlayfieldPreview playfieldPreview = null!;
+    private FlowContainer scrollContent = null!;
+
+    // The Gameplay section's rows with the live game beside them.
+    private Drawable gameplaySection = null!;
+    private LiveGameBody gameplayBody = null!;
+    private bool phoneLayout;
 
     private readonly List<Section> sections = new List<Section>();
 
@@ -217,7 +223,7 @@ public partial class SettingsOverlay : FocusedOverlayContainer
                                 scroll = new YuukiScrollableContainer
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Child = content = new FlowContainer
+                                    Child = scrollContent = content = new FlowContainer
                                     {
                                         RelativeSizeAxes = Axes.X,
                                         AutoSizeAxes = Axes.Y,
@@ -297,7 +303,7 @@ public partial class SettingsOverlay : FocusedOverlayContainer
                 "device", "output", "speaker", "headphone", "bluetooth"));
 
         // Everything the setup screen before a song offers, so it can be set up without picking one.
-        addSection(content, IconUsage.SportsEsports, "Gameplay",
+        addGameplaySection(content,
             settingRow("Scroll speed", "How long a note is on screen before it reaches the line. Lower is faster.",
                 intSlider(configManager.Get<int>(YuukiSetting.ScrollSpeed), 300, 1200, 10, v => $"{v} ms"),
                 "note speed", "hi-speed", "velocity"),
@@ -359,6 +365,10 @@ public partial class SettingsOverlay : FocusedOverlayContainer
         // without starting a song.
         foreach (YuukiSetting setting in new[] { YuukiSetting.PlayfieldSize, YuukiSetting.PlayfieldPositionX, YuukiSetting.PlayfieldPositionY })
             BindValueChanged(configManager.Get<double>(setting), _ => showPlayfieldPreview());
+
+        gameplaySection = sections.Single(section => section.Title == "Gameplay").Body;
+        // Where the panel's top is, in the body's own space: what it holds the live game at.
+        gameplayBody.PanelTop = () => scroll.CurrentScroll.Y - scrollContent.Padding.Top - gameplaySection.Y - gameplayBody.Y;
 
         // The keys each lane and action are on: nothing to bind on a phone, played by touch.
         if (!phone)
@@ -491,6 +501,9 @@ public partial class SettingsOverlay : FocusedOverlayContainer
 
         foreach (SettingRow row in sections.SelectMany(section => section.Rows))
             row.SetPhone(phone);
+
+        phoneLayout = phone;
+        gameplayBody.Phone = phone;
     }
 
     #region Layout
@@ -532,7 +545,14 @@ public partial class SettingsOverlay : FocusedOverlayContainer
     };
 
     // A row the platform doesn't have comes as null, and is left out.
-    private void addSection(FlowContainer content, IconUsage icon, string title, params Drawable?[] rows)
+    private void addSection(FlowContainer content, IconUsage icon, string title, params Drawable?[] rows) => addSection(content, icon, title, false, rows);
+
+    /// <summary>
+    /// The Gameplay section: its rows beside a live game that shows them as they're changed (<see cref="LiveGameBody"/>).
+    /// </summary>
+    private void addGameplaySection(FlowContainer content, params Drawable?[] rows) => addSection(content, IconUsage.SportsEsports, "Gameplay", true, rows);
+
+    private void addSection(FlowContainer content, IconUsage icon, string title, bool liveGame, Drawable?[] rows)
     {
         var section = new FlowContainer
         {
@@ -568,10 +588,25 @@ public partial class SettingsOverlay : FocusedOverlayContainer
             }
         };
 
+        FlowContainer rowsTarget = section;
+
+        if (liveGame)
+        {
+            rowsTarget = new FlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FlowDirection.Vertical,
+                Spacing = section.Spacing
+            };
+
+            section.Add(gameplayBody = new LiveGameBody(rowsTarget, palette));
+        }
+
         foreach (Drawable? row in rows)
         {
             if (row != null)
-                section.Add(row);
+                rowsTarget.Add(row);
         }
 
         content.Add(section);
@@ -624,26 +659,58 @@ public partial class SettingsOverlay : FocusedOverlayContainer
 
     private static bool matches(string term, string word) => term.Contains(word, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The search's current text, as typed (tests).</summary>
+    /// <summary>
+    /// The search's current text, as typed (tests).
+    /// </summary>
     public string SearchText
     {
         get => searchBox.Text.Value;
         set => searchBox.Text.Value = value;
     }
 
-    /// <summary>The titles of the settings the search leaves showing, in order (tests).</summary>
+    /// <summary>
+    /// The titles of the settings the search leaves showing, in order (tests).
+    /// </summary>
     public IEnumerable<string> ShownSettings => sections.Where(s => s.Body.Alpha > 0)
                                                         .SelectMany(s => s.Rows)
                                                         .Where(row => row.Alpha > 0)
                                                         .Select(row => row.Title);
 
-    /// <summary>The names of the sections the search leaves showing (tests).</summary>
+    /// <summary>
+    /// The names of the sections the search leaves showing (tests).
+    /// </summary>
     public IEnumerable<string> ShownSections => sections.Where(s => s.Body.Alpha > 0).Select(s => s.Title);
 
-    /// <summary>The section buttons down the left (tests).</summary>
+    /// <summary>
+    /// The Gameplay section's live game, once made (tests).
+    /// </summary>
+    public HudPreview? GameplayLiveGame => gameplayBody.Game;
+
+    /// <summary>
+    /// The live game's frame, and the Gameplay rows beside it (tests).
+    /// </summary>
+    public Drawable GameplayLiveFrame => gameplayBody.Frame;
+
+    public Drawable GameplayRows => gameplayBody.Rows;
+
+    /// <summary>
+    /// The panel the settings scroll in (tests).
+    /// </summary>
+    public Drawable Panel => panel;
+
+    /// <summary>
+    /// Scrolls the Gameplay section <paramref name="into"/> units up past the panel's top, at once (tests).
+    /// </summary>
+    public void ScrollIntoGameplay(float into) => scroll.ScrollTo(new Vector2(0, gameplaySection.Y + into), false);
+
+    /// <summary>
+    /// The section buttons down the left (tests).
+    /// </summary>
     public Drawable Sidebar => sidebar;
 
-    /// <summary>Whether the search box has the keyboard (tests).</summary>
+    /// <summary>
+    /// Whether the search box has the keyboard (tests).
+    /// </summary>
     public bool SearchFocused => searchBox.HasFocus;
 
     /// <summary>
@@ -1464,6 +1531,11 @@ public partial class SettingsOverlay : FocusedOverlayContainer
 
     private void showPlayfieldPreview()
     {
+        // A computer's live game beside the rows shows the playfield where it'll be; a phone's is above them, out of
+        // sight from the playfield's rows at the section's end.
+        if (!phoneLayout)
+            return;
+
         // In quickly, then held and let go of: a drag keeps it showing, and it fades after the last
         // change. The settings dim to let it through, and come back as it goes.
         playfieldPreview.ClearTransforms();
@@ -1637,6 +1709,117 @@ public partial class SettingsOverlay : FocusedOverlayContainer
             // before it reaches the settings, so a letter typed here could start a song.
             return true;
         }
+    }
+
+    /// <summary>
+    /// The Gameplay section's rows with a live game beside them (<see cref="HudPreview"/> over the song's background), which
+    /// shows the settings as they're changed. On a computer the game takes a column on the left and is held at the panel's
+    /// top while the rows scroll by; on a phone it sits above the rows, smaller. The game is made the first time it shows.
+    /// </summary>
+    private partial class LiveGameBody : Container
+    {
+        /// <summary>
+        /// How much of the width the game's column takes on a computer, and the most it's ever as wide.
+        /// </summary>
+        private const float column_share = 0.42f;
+
+        private const float column_max_width = 720;
+
+        /// <summary>
+        /// How much of the width the game takes on a phone, above the rows.
+        /// </summary>
+        private const float phone_share = 0.45f;
+
+        private const float gap = 36;
+
+        /// <summary>
+        /// How far under the panel's top it's held.
+        /// </summary>
+        private const float pin_margin = 24;
+
+        private readonly FlowContainer rows;
+        private readonly Container live;
+        private float laidOutWidth = -1;
+        private bool laidOutPhone;
+
+        /// <summary>
+        /// Whether it's laid out for a phone: the game above the rows rather than beside them.
+        /// </summary>
+        public bool Phone { get; set; }
+
+        /// <summary>
+        /// Where the panel's top is in this body's own space, read each frame to hold the game in view.
+        /// </summary>
+        public Func<float>? PanelTop { get; set; }
+
+        public LiveGameBody(FlowContainer rows, YuukiColorPalette palette)
+        {
+            this.rows = rows;
+            RelativeSizeAxes = Axes.X;
+            AutoSizeAxes = Axes.Y;
+
+            Children = new Drawable[]
+            {
+                rows,
+                live = new Container
+                {
+                    Masking = true,
+                    CornerRadius = 14,
+                    BorderThickness = 2,
+                    BorderColor = palette.Text.WithAlpha(0.2f),
+                    // It moves within the body's height to stay in view, so it's no part of that height.
+                    BypassAutoSizeAxes = Axes.Both
+                }
+            };
+        }
+
+        public override void Update()
+        {
+            base.Update();
+
+            // Not while hidden: Sakura still updates what's hidden, so the settings closed would make it at the start.
+            if (live.Children.Count == 0 && !IsEffectivelyHidden)
+                live.Add(new HudPreview(songBackground: true));
+
+            float width = DrawWidth;
+            if (width <= 0)
+                return;
+
+            float liveWidth = Phone ? width * phone_share : Math.Min(width * column_share, column_max_width);
+            float liveHeight = liveWidth * 9 / 16;
+
+            // Only when they change: new padding lays the rows out again.
+            if (width != laidOutWidth || Phone != laidOutPhone)
+            {
+                laidOutWidth = width;
+                laidOutPhone = Phone;
+
+                live.Size = new Vector2(liveWidth, liveHeight);
+                live.X = Phone ? (width - liveWidth) / 2 : 0;
+                rows.Padding = Phone ? new MarginPadding { Top = liveHeight + gap } : new MarginPadding { Left = liveWidth + gap };
+                // Never shorter than the game beside the rows (a search can leave just one): it's out of the body's height,
+                // and would hang past the section's end, under what follows.
+                AutoSizeMinimum = new Vector2(0, Phone ? 0 : liveHeight);
+            }
+
+            // Here rather than in the overlay's update, after the scroll has moved this frame, so it never trails it.
+            live.Y = Phone || PanelTop == null ? 0 : Math.Clamp(PanelTop() + pin_margin, 0, Math.Max(0, DrawHeight - liveHeight));
+        }
+
+        /// <summary>
+        /// The game, once made (tests).
+        /// </summary>
+        public HudPreview? Game => live.Children.Count > 0 ? live.Children[0] as HudPreview : null;
+
+        /// <summary>
+        /// The game's frame (tests).
+        /// </summary>
+        public Drawable Frame => live;
+
+        /// <summary>
+        /// The rows' column (tests).
+        /// </summary>
+        public Drawable Rows => rows;
     }
 
     /// <summary>
