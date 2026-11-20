@@ -13,6 +13,7 @@ using Sakura.Framework.Input;
 using Sakura.Framework.Platform;
 using Sakura.Framework.Timing;
 using Yuuki.Game.Beatmaps;
+using Yuuki.Game.Configurations;
 using Yuuki.Game.Gameplay.HUD;
 using Yuuki.Game.Gameplay.Replays;
 using Yuuki.Game.Gameplay.Scoring;
@@ -32,7 +33,8 @@ public partial class GameplayContainer : Container
     private GameplayClockContainer clockContainer = null!;
     private Playfield playfield = null!;
     private GameplayHud hud = null!;
-    private HitSoundPlayer hitSounds = null!;
+    // Null when muted.
+    private HitSoundPlayer? hitSounds;
 
     /// <summary>
     /// Combo lost at or above this length plays the combo-break sting.
@@ -87,6 +89,22 @@ public partial class GameplayContainer : Container
 
     [Resolved(canBeNull: true)]
     private IPlatformHaptics? haptics { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private YuukiConfigManager? config { get; set; }
+
+    /// <summary>
+    /// Where the combo and the judgements go. Null, as in play, follows the player's setting
+    /// (<see cref="YuukiSetting.HudLayout"/>), even mid-run; with no settings to go by, <see cref="HudLayout.Classic"/>.
+    /// Set before load.
+    /// </summary>
+    public HudLayout? Layout { get; init; }
+
+    /// <summary>
+    /// Whether it makes no sound at all: no hitsounds and no combo break, for gameplay shown rather than played.
+    /// Set before load.
+    /// </summary>
+    public bool Muted { get; init; }
 
     private double audioOffset;
 
@@ -241,6 +259,16 @@ public partial class GameplayContainer : Container
     public PlayableBeatmap Chart => chart;
 
     /// <summary>
+    /// The field (tests).
+    /// </summary>
+    public Playfield Playfield => playfield;
+
+    /// <summary>
+    /// The HUD around the field (tests).
+    /// </summary>
+    public GameplayHud Hud => hud;
+
+    /// <summary>
     /// Seeks the gameplay clock. The field reconciles the visible notes to the new time.
     /// </summary>
     public bool Seek(double time) => clockContainer.Seek(time);
@@ -390,11 +418,11 @@ public partial class GameplayContainer : Container
     {
         // Loads and owns every gameplay sample (banks, additions, slide loops, combo break). It's a
         // non-visual sibling so it lives in real time — its playback is event-driven, not clock-read.
-        hitSounds = new HitSoundPlayer();
+        if (!Muted)
+            AddInternal(hitSounds = new HitSoundPlayer());
 
-        Children = new Drawable[]
+        AddRange(new Drawable[]
         {
-            hitSounds,
             clockContainer = new GameplayClockContainer(clockSource)
             {
                 RelativeSizeAxes = Axes.Both,
@@ -417,7 +445,7 @@ public partial class GameplayContainer : Container
                 ComboClock = clockContainer.GameplayClock,
                 PauseRequested = PauseRequested
             }
-        };
+        });
 
         clockContainer.GameplayClock.Offset = audioOffset + songOffset;
         runAudioOffset = audioOffset;
@@ -439,6 +467,12 @@ public partial class GameplayContainer : Container
         playfield.HoldBroken += onHoldBroken;
         playfield.Beat += hud.PulseHeart;
         hud.ComboSpace = playfield;
+        playfield.CenterCombo.Current.BindTo(Score.Combo);
+
+        if (Layout is HudLayout fixedLayout)
+            applyLayout(fixedLayout);
+        else if (config.IsNotNull())
+            BindValueChanged(config.Get<HudLayout>(YuukiSetting.HudLayout), e => applyLayout(e.NewValue), true);
 
         if (Replay.IsNotNull())
         {
@@ -447,6 +481,12 @@ public partial class GameplayContainer : Container
         }
         else
             playfield.InputReceived += input => recordedInputs.Add(input);
+    }
+
+    private void applyLayout(HudLayout layout)
+    {
+        playfield.Layout = layout;
+        hud.Layout = layout;
     }
 
     private void onHoldBroken(BeatmapNote note)
@@ -458,7 +498,7 @@ public partial class GameplayContainer : Container
         holdBreakTimes.Add(judgingTime);
 
         if (comboBefore >= combo_break_threshold)
-            hitSounds.PlayComboBreak();
+            hitSounds?.PlayComboBreak();
     }
 
     private void onJudgement(JudgementResult result)
@@ -486,7 +526,7 @@ public partial class GameplayContainer : Container
         // Positive hitsounds are played by the Playfield at press/release time; here we only add the
         // combo-break sting when a miss ends a long enough run. (Note samples fire from input timing.)
         if (!result.Result.IsHit() && comboBefore >= combo_break_threshold)
-            hitSounds.PlayComboBreak();
+            hitSounds?.PlayComboBreak();
     }
 
     /// <summary>
@@ -626,12 +666,12 @@ public partial class GameplayContainer : Container
     /// Silences what play makes (a hold slide still looping) without stopping the clock, so the song
     /// plays on: a cleared run's song carries on into the results until it ends.
     /// </summary>
-    public void SilenceHitSounds() => hitSounds.StopAllSlides();
+    public void SilenceHitSounds() => hitSounds?.StopAllSlides();
 
     public void Stop()
     {
         clockContainer.Stop();
         // Silence any hold slide loop still running when play halts (pause, finish, quit).
-        hitSounds.StopAllSlides();
+        hitSounds?.StopAllSlides();
     }
 }

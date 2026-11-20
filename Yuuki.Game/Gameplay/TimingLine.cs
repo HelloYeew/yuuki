@@ -120,7 +120,7 @@ public partial class TimingLine : FlowContainer
         Alpha = 1;
         return true;
     }
-    
+
     public void ClearDisplay()
     {
         word.Text = "";

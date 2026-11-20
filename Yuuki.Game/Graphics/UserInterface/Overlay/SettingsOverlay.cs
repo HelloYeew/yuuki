@@ -28,6 +28,7 @@ using Yuuki.Game.Audio;
 using Yuuki.Game.Configurations;
 using Yuuki.Game.Database;
 using Yuuki.Game.Gameplay;
+using Yuuki.Game.Gameplay.HUD;
 using Yuuki.Game.Graphics.Colors;
 using Yuuki.Game.Graphics.Containers;
 using Yuuki.Game.Graphics.Text;
@@ -335,6 +336,9 @@ public partial class SettingsOverlay : FocusedOverlayContainer
             settingRow("Swap early and late colors", "Red for EARLY and blue for LATE, the other way round.",
                 toggle(configManager.Get<bool>(YuukiSetting.SwapTimingColors)),
                 "fast", "slow", "timing", "red", "blue", "colour", "sdvx"),
+            wideSettingRow("HUD layout",
+                hudLayoutPicker(configManager.Get<HudLayout>(YuukiSetting.HudLayout)),
+                "hud", "combo", "judgement", "judgment", "lane", "middle", "centre", "side", "sdvx", "sound voltex", "early", "late"),
             // Only where there's a motor to feel.
             haptics?.IsSupported == true
                 ? settingRow("Haptics", "Feel your hits: a tap for every note you hit, firmer the better the hit, and a buzz for a full combo or a fail.",
@@ -785,6 +789,46 @@ public partial class SettingsOverlay : FocusedOverlayContainer
     }
 
     /// <summary>
+    /// A setting picked by looking (<see cref="PreviewChoicePicker{T}"/>): its title alone over a control the row's full
+    /// width, with its revert button at the title's right while it's off its default.
+    /// </summary>
+    private SettingRow wideSettingRow(string title, SettingControl setting, params string[] keywords)
+    {
+        Drawable control = setting.Control;
+        control.Anchor = Anchor.TopLeft;
+        control.Origin = Anchor.TopLeft;
+
+        var row = new SettingRow(title, string.Empty, control, palette,
+            new[] { title }.Concat(keywords).Concat(setting.Choices ?? Array.Empty<string>()).ToArray(), wide: true);
+
+        if (setting.Revert is RevertToDefaultButton revert)
+        {
+            revert.Anchor = Anchor.TopRight;
+            revert.Origin = Anchor.CentreRight;
+            revert.Y = SettingRow.TITLE_MIDDLE;
+            row.Add(revert);
+        }
+
+        return row;
+    }
+
+    /// <summary>
+    /// The HUD layouts, each shown playing, side by side.
+    /// </summary>
+    private SettingControl hudLayoutPicker(Reactive<HudLayout> setting)
+    {
+        var picker = new PreviewChoicePicker<HudLayout>(new[]
+        {
+            new PreviewChoice<HudLayout>(HudLayout.Classic, "Classic", () => new HudPreview(HudLayout.Classic)),
+            new PreviewChoice<HudLayout>(HudLayout.Center, "Center", () => new HudPreview(HudLayout.Center))
+        });
+
+        picker.Current.BindTo(setting);
+        setting.BindTo(picker.Current);
+        return new SettingControl(picker, RevertToDefaultButton.For(setting), Choices: new[] { "Classic", "Center" });
+    }
+
+    /// <summary>
     /// What a settings row shows on its right: the control and, for a setting, the button that reverts
     /// it, centred on the control's top <see cref="HeaderHeight"/> (a dropdown grows when it opens).
     /// </summary>
@@ -804,6 +848,18 @@ public partial class SettingsOverlay : FocusedOverlayContainer
         /// </summary>
         private const float text_gap = 32;
 
+        /// <summary>
+        /// Between a wide row's title and its control.
+        /// </summary>
+        private const float wide_gap = 14;
+
+        /// <summary>
+        /// About the middle of a title's line, for a revert button beside it.
+        /// </summary>
+        public const float TITLE_MIDDLE = 14;
+
+        private readonly bool wide;
+
         public readonly string Title;
 
         /// <summary>Its title, explanation, keywords and any dropdown choices.</summary>
@@ -814,11 +870,13 @@ public partial class SettingsOverlay : FocusedOverlayContainer
         private readonly SpriteText titleText;
         private readonly TextFlowContainer descriptionText;
 
-        public SettingRow(string title, string description, Drawable control, YuukiColorPalette palette, IReadOnlyList<string> filterTerms)
+        /// <param name="wide">Whether the control goes under the title, the row's full width, rather than on its right.</param>
+        public SettingRow(string title, string description, Drawable control, YuukiColorPalette palette, IReadOnlyList<string> filterTerms, bool wide = false)
         {
             Title = title;
             FilterTerms = filterTerms;
             this.control = control;
+            this.wide = wide;
 
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
@@ -842,7 +900,9 @@ public partial class SettingsOverlay : FocusedOverlayContainer
                             RelativeSizeAxes = Axes.X,
                             Width = 1,
                             AutoSizeAxes = Axes.Y,
-                            Text = description
+                            Text = description,
+                            // Out of the flow with nothing to say.
+                            Alpha = string.IsNullOrEmpty(description) ? 0 : 1
                         }
                     }
                 },
@@ -880,6 +940,14 @@ public partial class SettingsOverlay : FocusedOverlayContainer
         public override void Update()
         {
             base.Update();
+
+            if (wide)
+            {
+                text.Width = Math.Max(0, DrawWidth - RevertToDefaultButton.SIZE - text_gap);
+                control.Y = text.DrawHeight + wide_gap;
+                return;
+            }
+
             text.Width = Math.Max(0, DrawWidth - control.DrawWidth - RevertToDefaultButton.SIZE - RevertToDefaultButton.SPACING - text_gap);
         }
     }

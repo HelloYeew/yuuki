@@ -8,6 +8,7 @@ using Sakura.Framework.Input;
 using Sakura.Framework.Platform;
 using Yuuki.Game.Beatmaps;
 using Yuuki.Game.Gameplay;
+using Yuuki.Game.Gameplay.HUD;
 using Yuuki.Game.Graphics.UserInterface;
 
 using Yuuki.Game.Graphics;
@@ -69,6 +70,7 @@ public class YuukiConfigManager : ConfigManager<YuukiSetting>
         Get(YuukiSetting.ResultsVoice, true);
         Get(YuukiSetting.ShowTiming, true);
         Get(YuukiSetting.SwapTimingColors, false);
+        Get(YuukiSetting.HudLayout, HudLayout.Center);
         Get(YuukiSetting.HitsoundVolume, 1.0);
         Get(YuukiSetting.InactiveVolume, 0.25);
         Get(YuukiSetting.PlayfieldSize, MAX_PLAYFIELD_SIZE);

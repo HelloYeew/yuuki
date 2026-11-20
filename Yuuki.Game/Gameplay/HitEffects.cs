@@ -235,6 +235,17 @@ public partial class JudgementPopup : Container
     /// </summary>
     private const float timing_overlap = 4;
 
+    /// <summary>
+    /// Whether the early/late line shows under the word. Off where it's said somewhere else: in a lane, the
+    /// <see cref="HUD.HudLayout.Center"/> layout says it above the combo.
+    /// </summary>
+    public bool ShowsTiming { get; set; } = true;
+
+    /// <summary>
+    /// How wide the word showing is, unscaled: what a lane's word is fitted by.
+    /// </summary>
+    public float WordWidth => bloomWord.Alpha > 0 ? bloomWord.DrawWidth : word.DrawWidth;
+
     public void Show(JudgementResult judgement)
     {
         Color color = JudgementColors.For(judgement.Result);
@@ -246,7 +257,10 @@ public partial class JudgementPopup : Container
         bloomWord.Alpha = bloom ? 1 : 0;
 
         // Hidden, so out of the flow, when there's nothing to say: the word alone sets the size.
-        timing.Show(judgement);
+        if (ShowsTiming)
+            timing.Show(judgement);
+        else
+            timing.ClearDisplay();
 
         body.ClearTransforms();
         body.Alpha = 1;
@@ -269,6 +283,11 @@ public partial class JudgementPopup : Container
     /// The line under the word (tests).
     /// </summary>
     public TimingLine Timing => timing;
+
+    /// <summary>
+    /// The word showing (BLOOM for a Bloom), or null once it's gone (tests).
+    /// </summary>
+    public string? ShownWord => body.Alpha <= 0 ? null : bloomWord.Alpha > 0 ? "BLOOM" : word.Text;
 
     /// <summary>
     /// Clears whatever is showing (e.g. on restart, when the clock it runs on jumps back).

@@ -182,5 +182,10 @@ public enum YuukiSetting
     /// <summary>
     /// Whether EARLY is red and LATE blue, the other way round from the default (<see cref="Graphics.Colors.TimingColors"/>).
     /// </summary>
-    SwapTimingColors
+    SwapTimingColors,
+
+    /// <summary>
+    /// Where the combo and the judgements go during play. Backed by <see cref="Gameplay.HUD.HudLayout"/>.
+    /// </summary>
+    HudLayout
 }

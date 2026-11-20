@@ -19,6 +19,7 @@ using Sakura.Framework.Maths;
 using Sakura.Framework.Platform;
 using Sakura.Framework.Timing;
 using Yuuki.Game.Beatmaps;
+using Yuuki.Game.Gameplay.HUD;
 using Yuuki.Game.Gameplay.Replays;
 using Yuuki.Game.Gameplay.Scoring;
 using Yuuki.Game.Graphics;
@@ -287,6 +288,34 @@ public partial class Playfield : Container
     private Container beamContainer = null!;
     private Container effectContainer = null!;
     private JudgementPopup judgementPopup = null!;
+
+    // The Center layout's: the combo under the notes, and a judgement word per lane over them.
+    private readonly CenterCombo centerCombo = new CenterCombo();
+    private Container laneJudgementContainer = null!;
+    private JudgementPopup[] laneJudgements = Array.Empty<JudgementPopup>();
+    private float[] laneWordRoom = Array.Empty<float>();
+    private HudLayout layout = HudLayout.Classic;
+    private bool phoneWindow;
+
+    /// <summary>
+    /// How far down the field the Center layout's combo sits (its digits' middle), as a fraction of its height.
+    /// </summary>
+    private const float center_combo_height = 0.64f;
+
+    /// <summary>
+    /// How far above the line a lane's judgement sits, as a fraction of the field's height (100 of 1080).
+    /// </summary>
+    private const float lane_word_rise = 100f / 1080;
+
+    /// <summary>
+    /// A lane's judgement against the middle one's size, smaller still where its lane is narrower than the word.
+    /// </summary>
+    private const float lane_word_scale = 0.72f;
+
+    /// <summary>
+    /// How much of its lane's width a lane's judgement may take.
+    /// </summary>
+    private const float lane_word_fill = 0.9f;
     private LaneBeam[] keyBeams = Array.Empty<LaneBeam>();
     private LaneBeam[] missBeams = Array.Empty<LaneBeam>();
     private LaneBeam[] hitBeams = Array.Empty<LaneBeam>();
@@ -413,6 +442,8 @@ public partial class Playfield : Container
             {
                 RelativeSizeAxes = Axes.Both
             },
+            // The Center layout's combo, behind the notes: over the lane lines, under everything that moves.
+            centerCombo,
             notePool = new DrawablePool<DrawableNote>(64),
             noteContainer = new Container
             {
@@ -423,19 +454,93 @@ public partial class Playfield : Container
             {
                 RelativeSizeAxes = Axes.Both
             },
-            judgementPopup = new JudgementPopup()
+            judgementPopup = new JudgementPopup(),
+            laneJudgementContainer = new Container
+            {
+                RelativeSizeAxes = Axes.Both
+            }
         };
+
+        laneJudgements = new JudgementPopup[laneCount];
+        laneWordRoom = new float[laneCount];
+
+        for (int lane = 0; lane < laneCount; lane++)
+            laneJudgementContainer.Add(laneJudgements[lane] = new JudgementPopup
+            {
+                ShowsTiming = false,
+                Scale = new Vector2(lane_word_scale)
+            });
 
         // In a phone's window, as much bigger as the HUD around the field, which is zoomed in to read there (see
         // GameLayout.GameplayCanvas) while the field keeps its size.
         if (gameLayout != null)
-            BindValueChanged(gameLayout.PhoneWindow, e => judgementPopup.Scale = new Vector2(e.NewValue ? (float)GameLayout.PHONE_ZOOM : 1), true);
+        {
+            BindValueChanged(gameLayout.PhoneWindow, e =>
+            {
+                phoneWindow = e.NewValue;
+                applyLayout();
+            }, true);
+        }
+        else
+            applyLayout();
+    }
+
+    /// <summary>
+    /// Where the combo and the judgements go (<see cref="HudLayout"/>). Classic leaves the combo to the HUD; Center shows
+    /// <see cref="CenterCombo"/> under the notes, with the early/late line, and each judgement in its lane.
+    /// </summary>
+    public HudLayout Layout
+    {
+        get => layout;
+        set
+        {
+            if (layout == value)
+                return;
+
+            layout = value;
+
+            if (IsLoaded)
+                applyLayout();
+        }
+    }
+
+    /// <summary>
+    /// The Center layout's combo. Its <see cref="CenterCombo.Current"/> is for whatever keeps the run's combo to bind.
+    /// </summary>
+    public CenterCombo CenterCombo => centerCombo;
+
+    private void applyLayout()
+    {
+        bool center = layout == HudLayout.Center;
+
+        clearJudgements();
+        centerCombo.Alpha = center ? 1 : 0;
+
+        // In Center only a swipe, which spans every lane, is judged in the middle: at the lanes' words' height and size.
+        judgementPopup.ShowsTiming = !center;
+        judgementPopup.Scale = new Vector2(center ? lane_word_scale : phoneWindow ? (float)GameLayout.PHONE_ZOOM : 1);
+        placeJudgements();
     }
 
     /// <summary>
     /// How big the judgement is drawn, against the field (tests).
     /// </summary>
     public float JudgementScale => judgementPopup.Scale.X;
+
+    /// <summary>
+    /// Each lane's judgement, left to right (tests).
+    /// </summary>
+    public IReadOnlyList<JudgementPopup> LaneJudgements => laneJudgements;
+
+    /// <summary>
+    /// The judgement in the middle (tests).
+    /// </summary>
+    public JudgementPopup Judgement => judgementPopup;
+
+    /// <summary>
+    /// The room a lane's judgement has, for each lane: most of the lane's width at the word's height (tests).
+    /// </summary>
+    public IReadOnlyList<float> LaneWordRoom => laneWordRoom;
 
     /// <summary>
     /// Recomputes the projection and rebuilds lane visuals for the field's current size.
@@ -513,7 +618,7 @@ public partial class Playfield : Container
             hitBeams[i].Blending = BlendingMode.Additive;
         }
 
-        judgementPopup.Position = new Vector2(perspective.CentreX, perspective.PlayerY - height * 0.22f);
+        placeJudgements();
 
         // The highway's edges are straight, so its right edge at the combo's height lies on the line
         // from its top corner to its bottom one.
@@ -525,6 +630,77 @@ public partial class Playfield : Container
 
         ComboPosition = new Vector2((edgeX + width) / 2, comboY);
         ComboHighwayEdge = new Vector2(edgeX, comboY);
+    }
+
+    /// <summary>
+    /// Puts the judgement in the middle (above the line, or with the lanes' in Center), each lane's in its lane, and the
+    /// Center combo in the middle of the highway.
+    /// </summary>
+    private void placeJudgements()
+    {
+        float width = DrawSize.X;
+        float height = DrawSize.Y;
+        if (width <= 0 || height <= 0 || laneJudgements.Length == 0)
+            return;
+
+        float laneWordY = perspective.PlayerY - height * lane_word_rise;
+
+        judgementPopup.Position = layout == HudLayout.Center
+            ? new Vector2(perspective.CentreX, laneWordY)
+            : new Vector2(perspective.CentreX, perspective.PlayerY - height * 0.22f);
+
+        centerCombo.Position = new Vector2(perspective.CentreX, height * center_combo_height);
+
+        for (int lane = 0; lane < laneCount; lane++)
+        {
+            float left = highwayEdgeX(lane, laneWordY);
+            float right = highwayEdgeX(lane + 1, laneWordY);
+
+            laneJudgements[lane].Position = new Vector2((left + right) / 2, laneWordY);
+            laneWordRoom[lane] = (right - left) * lane_word_fill;
+        }
+    }
+
+    /// <summary>
+    /// Where lane edge <paramref name="edge"/> (0 the left of the highway, the lane count its right) crosses height
+    /// <paramref name="y"/>: the edges are straight, from their top corner to their bottom one.
+    /// </summary>
+    private float highwayEdgeX(int edge, float y)
+    {
+        Vector2 top = perspective.Project(1, perspective.EdgeOffset(edge));
+        Vector2 bottom = perspective.Project(0, perspective.EdgeOffset(edge));
+        float along = (y - top.Y) / (bottom.Y - top.Y);
+        return top.X + (bottom.X - top.X) * along;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="judgement"/> in <paramref name="lane"/>, as big as the lane leaves room for.
+    /// </summary>
+    private void showLaneJudgement(JudgementResult judgement, int lane)
+    {
+        if (lane < 0 || lane >= laneJudgements.Length)
+            return;
+
+        JudgementPopup popup = laneJudgements[lane];
+        popup.Show(judgement);
+
+        // Headless text has no width: then the size it would have in a wide lane.
+        float wordWidth = popup.WordWidth;
+        float scale = wordWidth > 0 ? Math.Min(lane_word_scale, laneWordRoom[lane] / wordWidth) : lane_word_scale;
+        popup.Scale = new Vector2(scale);
+    }
+
+    /// <summary>
+    /// Clears every judgement showing and the Center combo's line, and shows the combo as it is with nothing moving.
+    /// </summary>
+    private void clearJudgements()
+    {
+        judgementPopup?.ClearDisplay();
+
+        foreach (JudgementPopup popup in laneJudgements)
+            popup.ClearDisplay();
+
+        centerCombo.ResetDisplay();
     }
 
     /// <summary>
@@ -797,7 +973,7 @@ public partial class Playfield : Container
         visibleNotes.Clear();
 
         effectContainer.Clear();
-        judgementPopup.ClearDisplay();
+        clearJudgements();
 
         foreach (LaneBeam beam in missBeams.Concat(hitBeams))
         {
@@ -1719,12 +1895,22 @@ public partial class Playfield : Container
         if (Silent)
             return;
 
-        judgementPopup.Show(judgement);
-
         BeatmapNote note = judgement.Note;
         bool everyLane = note.Type == NoteType.Swipe;
         // A lane-changing hold's release happens where its tail ended up.
         int noteLane = judgement.IsHoldTail && note.EndLane is NoteLane endLane ? laneIndex(endLane) : laneIndex(note.Lane);
+
+        if (layout == HudLayout.Center)
+        {
+            centerCombo.ShowTiming(judgement);
+
+            if (everyLane)
+                judgementPopup.Show(judgement);
+            else
+                showLaneJudgement(judgement, noteLane);
+        }
+        else
+            judgementPopup.Show(judgement);
 
         for (int lane = 0; lane < laneCount; lane++)
         {
@@ -1835,7 +2021,7 @@ public partial class Playfield : Container
     private void resetEffects()
     {
         effectContainer?.Clear();
-        judgementPopup?.ClearDisplay();
+        clearJudgements();
 
         foreach (LaneBeam beam in keyBeams.Concat(missBeams).Concat(hitBeams))
         {

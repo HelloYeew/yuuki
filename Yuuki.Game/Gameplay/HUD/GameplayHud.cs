@@ -80,7 +80,10 @@ public partial class GameplayHud : Container
 
     private const float pause_button_size = 76;
 
-    private static readonly Color text_color = ColorExtensions.FromHex("#F7F1F5");
+    /// <summary>
+    /// The HUD's text, light on the highway.
+    /// </summary>
+    public static readonly Color TEXT_COLOR = ColorExtensions.FromHex("#F7F1F5");
     private static readonly Color bar_fill = ColorExtensions.FromHex("#F4E8EE");
     private static readonly Color heart_color = JudgementColors.MISS.Lighten(0.2f);
 
@@ -140,6 +143,24 @@ public partial class GameplayHud : Container
     /// follows its size and place. Null puts the combo right of centre on the screen.
     /// </summary>
     public Playfield? ComboSpace { get; set; }
+
+    private HudLayout layout = HudLayout.Classic;
+
+    /// <summary>
+    /// Where the combo goes. In <see cref="HudLayout.Center"/> the playfield shows it (<see cref="Playfield.CenterCombo"/>),
+    /// so the HUD's own beside the highway is hidden.
+    /// </summary>
+    public HudLayout Layout
+    {
+        get => layout;
+        set
+        {
+            layout = value;
+
+            if (comboAnchor.IsNotNull())
+                comboAnchor.Alpha = value == HudLayout.Classic ? 1 : 0;
+        }
+    }
 
     /// <summary>
     /// The gameplay clock, for the combo: it bumps and fades in game time, so it freezes with the song
@@ -202,6 +223,8 @@ public partial class GameplayHud : Container
         // Before the block loads, so everything in it takes this clock.
         if (ComboClock.IsNotNull())
             comboAnchor.Clock = ComboClock;
+
+        comboAnchor.Alpha = layout == HudLayout.Classic ? 1 : 0;
 
         health.Health.BindValueChanged(onHealthChanged, true);
         score.Combo.BindValueChanged(onComboChanged, true);
@@ -329,7 +352,7 @@ public partial class GameplayHud : Container
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
                         Font = YuukiFontUsage.GetFontUsage(Typeface.Quicksand, 24, FontWeight.Regular),
-                        Color = text_color
+                        Color = TEXT_COLOR
                     }
                 }
             },
@@ -374,7 +397,7 @@ public partial class GameplayHud : Container
                 Origin = Anchor.TopRight,
                 Text = "0000000",
                 Font = YuukiFontUsage.GetFontUsage(Typeface.Quicksand, 52, FontWeight.Regular),
-                Color = text_color
+                Color = TEXT_COLOR
             },
             accuracyText = new SpriteText
             {
@@ -382,7 +405,7 @@ public partial class GameplayHud : Container
                 Origin = Anchor.TopRight,
                 Text = "100.00%",
                 Font = YuukiFontUsage.GetFontUsage(Typeface.Quicksand, 24, FontWeight.Regular),
-                Color = text_color
+                Color = TEXT_COLOR
             }
         }
     };
@@ -400,11 +423,11 @@ public partial class GameplayHud : Container
             Children = new Drawable[]
             {
                 comboShadow = comboNumber(shadow_color, combo_shadow_offset),
-                comboText = comboNumber(text_color, 0),
+                comboText = comboNumber(TEXT_COLOR, 0),
                 // A font size down puts the label's capitals just under the number's baseline (Nunito's
                 // metrics); the gap opens them up.
                 comboLabel(shadow_color, combo_size + combo_label_gap + combo_shadow_offset * 0.6f),
-                comboLabel(text_color, combo_size + combo_label_gap)
+                comboLabel(TEXT_COLOR, combo_size + combo_label_gap)
             }
         }
     };
@@ -490,7 +513,7 @@ public partial class GameplayHud : Container
         Origin = anchor,
         Text = formatTime(time ?? 0),
         Font = YuukiFontUsage.GetFontUsage(Typeface.Quicksand, 20, FontWeight.Regular),
-        Color = text_color
+        Color = TEXT_COLOR
     };
 
     private static string formatTime(double ms) => TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(@"mm\:ss");
@@ -508,7 +531,7 @@ public partial class GameplayHud : Container
         comboContainer.X = 0;
         comboContainer.Alpha = score.Combo.Value > 0 ? 1 : 0;
         comboText.ClearTransforms();
-        comboText.Color = text_color;
+        comboText.Color = TEXT_COLOR;
         setComboText(score.Combo.Value);
 
         healthBar.ClearTransforms();
@@ -656,7 +679,7 @@ public partial class GameplayHud : Container
     public float ComboScale => comboAnchor.Scale.X;
 
     /// <summary>Whether the combo is up (tests).</summary>
-    public bool ComboShown => comboContainer.Alpha > 0;
+    public bool ComboShown => comboAnchor.Alpha > 0 && comboContainer.Alpha > 0;
 
     /// <summary>The number the combo shows (tests).</summary>
     public string ComboText => comboText.Text;
@@ -688,14 +711,14 @@ public partial class GameplayHud : Container
             if (e.NewValue % 50 == 0)
             {
                 comboText.Color = JudgementColors.CRITICAL;
-                comboText.FadeToColor(text_color, 600, Easing.OutQuint);
+                comboText.FadeToColor(TEXT_COLOR, 600, Easing.OutQuint);
             }
         }
         else if (e.OldValue > 0 && e.NewValue == 0)
         {
             // Broken: the old number flashes red, shakes and goes, since there's no combo to show
             comboText.Color = JudgementColors.MISS;
-            comboText.FadeToColor(text_color, 500, Easing.OutQuint);
+            comboText.FadeToColor(TEXT_COLOR, 500, Easing.OutQuint);
             comboContainer.Scale = Vector2.One;
             comboContainer.X = 10;
             comboContainer.MoveToX(0, 400, Easing.OutElastic);
@@ -729,7 +752,7 @@ public partial class GameplayHud : Container
                 Masking = true,
                 CornerRadius = pause_button_size / 2,
                 BorderThickness = 2,
-                BorderColor = text_color.WithAlpha(0.45f),
+                BorderColor = TEXT_COLOR.WithAlpha(0.45f),
                 Children = new Drawable[]
                 {
                     new Box
@@ -744,7 +767,7 @@ public partial class GameplayHud : Container
                         Origin = Anchor.Centre,
                         Icon = IconUsage.Pause,
                         IconSize = 40,
-                        Color = text_color
+                        Color = TEXT_COLOR
                     }
                 }
             };
