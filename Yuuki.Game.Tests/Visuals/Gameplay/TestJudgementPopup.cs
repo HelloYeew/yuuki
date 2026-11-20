@@ -13,12 +13,14 @@ using Yuuki.Game.Beatmaps;
 using Yuuki.Game.Configurations;
 using Yuuki.Game.Gameplay;
 using Yuuki.Game.Gameplay.Scoring;
+using Yuuki.Game.Graphics.Colors;
 
 namespace Yuuki.Game.Tests.Visuals.Gameplay;
 
 /// <summary>
-/// The word above the judgement line, and EARLY or LATE under it: always under a Break or a Hit, under a Critical by the
-/// setting, since now a Bloom is what's on time and a Critical missed it one way or the other.
+/// The word above the judgement line, and "EARLY −57.6ms" or "LATE +31.2ms" under it: under a Critical, a Break or a Hit,
+/// since a Bloom is what's on time and the rest missed it one way or the other. One setting turns the line off, and
+/// another swaps its blue and red.
 /// </summary>
 public partial class TestJudgementPopup : TestScene
 {
@@ -32,9 +34,10 @@ public partial class TestJudgementPopup : TestScene
     [SetUp]
     public void SetUp()
     {
-        AddStep("Show a popup, with the setting on", () =>
+        AddStep("Show a popup, with the settings at their defaults", () =>
         {
-            config.Get<bool>(YuukiSetting.ShowCriticalTiming).Value = true;
+            config.Get<bool>(YuukiSetting.ShowTiming).Value = true;
+            config.Get<bool>(YuukiSetting.SwapTimingColors).Value = false;
 
             Clear();
             Add(new Box { RelativeSizeAxes = Axes.Both, Color = ColorExtensions.FromHex("#151D30") });
@@ -46,9 +49,14 @@ public partial class TestJudgementPopup : TestScene
         popup.Show(new JudgementResult(new BeatmapNote { Type = type }, result, error, holdTail));
 
     /// <summary>
-    /// What it says under the word, as shown: an empty or hidden word says nothing.
+    /// What it says under the word, as shown ("EARLY −57.6ms"): a hidden line says nothing.
     /// </summary>
-    private string? saying => descendants(popup).OfType<SpriteText>().FirstOrDefault(t => t.Alpha > 0 && t.Text is "EARLY" or "LATE")?.Text;
+    private string? line => popup.Timing.ShownText;
+
+    /// <summary>
+    /// Just which way the line says, EARLY or LATE.
+    /// </summary>
+    private string? saying => line?.Split(' ')[0];
 
     private static IEnumerable<Drawable> descendants(Drawable drawable)
     {
@@ -74,25 +82,56 @@ public partial class TestJudgementPopup : TestScene
     }
 
     /// <summary>
-    /// Off, a Critical is back to saying nothing, and it counts from the next judgement: a player can change it while paused.
+    /// By how much, to a tenth of a ms, minus for early as on the results screen.
+    /// </summary>
+    [Test]
+    public void TestItSaysByHowMuch()
+    {
+        AddStep("A Break 57.6 ms early", () => show(HitResult.Break, -57.6));
+        AddAssert("EARLY −57.6ms", () => line == "EARLY −57.6ms");
+        AddStep("A Hit 31.24 ms late", () => show(HitResult.Hit, 31.24));
+        AddAssert("LATE +31.2ms", () => line == "LATE +31.2ms");
+    }
+
+    /// <summary>
+    /// Off, nothing says early or late, and it counts from the next judgement: a player can change it while paused.
     /// </summary>
     [Test]
     public void TestItsSetting()
     {
-        AddStep("Turn it off", () => config.Get<bool>(YuukiSetting.ShowCriticalTiming).Value = false);
+        AddStep("Turn it off", () => config.Get<bool>(YuukiSetting.ShowTiming).Value = false);
         AddStep("A Critical 30 ms early", () => show(HitResult.Critical, -30));
         AddAssert("It says nothing", () => saying == null);
         AddStep("A Break 60 ms early", () => show(HitResult.Break, -60));
-        AddAssert("A Break still says", () => saying == "EARLY");
+        AddAssert("Nor does a Break", () => saying == null);
         AddStep("A Hit 100 ms late", () => show(HitResult.Hit, 100));
-        AddAssert("And a Hit", () => saying == "LATE");
+        AddAssert("Or a Hit", () => saying == null);
+        AddAssert("The word still shows", () => descendants(popup).OfType<SpriteText>().Any(t => t.Text == "HIT" && t.Alpha > 0));
         AddStep("Turn it on, with one showing", () =>
         {
             show(HitResult.Critical, -30);
-            config.Get<bool>(YuukiSetting.ShowCriticalTiming).Value = true;
+            config.Get<bool>(YuukiSetting.ShowTiming).Value = true;
         });
         AddStep("The next Critical", () => show(HitResult.Critical, 30));
-        AddAssert("It says", () => saying == "LATE");
+        AddAssert("It says", () => line == "LATE +30.0ms");
+    }
+
+    /// <summary>
+    /// Blue early and red late in their own tones, never the judgement's color, which said nothing about which way; swapped
+    /// on request.
+    /// </summary>
+    [Test]
+    public void TestItsColors()
+    {
+        AddStep("A Break early", () => show(HitResult.Break, -40));
+        AddAssert("Blue, not Break's blue", () => popup.Timing.ShownColor == TimingColors.EARLY && popup.Timing.ShownColor != JudgementColors.BREAK);
+        AddStep("A Hit late", () => show(HitResult.Hit, 110));
+        AddAssert("Red", () => popup.Timing.ShownColor == TimingColors.LATE);
+        AddStep("Swap them", () => config.Get<bool>(YuukiSetting.SwapTimingColors).Value = true);
+        AddStep("A Break early", () => show(HitResult.Break, -40));
+        AddAssert("Red now", () => popup.Timing.ShownColor == TimingColors.LATE);
+        AddStep("A Hit late", () => show(HitResult.Hit, 110));
+        AddAssert("And blue", () => popup.Timing.ShownColor == TimingColors.EARLY);
     }
 
     [Test]
@@ -120,24 +159,29 @@ public partial class TestJudgementPopup : TestScene
         AddStep("A Bloom", () => show(HitResult.Bloom, 2));
         AddAssert("It's gone", () => saying == null);
         AddAssert("Not just hidden", () => descendants(popup).OfType<SpriteText>().All(t => t.Text != "EARLY"));
-        AddAssert("And out of the way, leaving the word alone to set the size", () => descendants(popup).OfType<SpriteText>().Last().Alpha == 0);
+        AddAssert("And out of the way, leaving the word alone to set the size", () => popup.Timing.Alpha == 0);
     }
 
     /// <summary>
-    /// It's what BLOOM is for, so a player who hasn't asked for less gets it.
+    /// It's what BLOOM is for, so a player who hasn't asked for less gets it, in blue for early.
     /// </summary>
     [Test]
-    public void TestItsOnUnlessTurnedOff() => AddAssert("On", () => new YuukiInMemoryConfigManager().Get<bool>(YuukiSetting.ShowCriticalTiming).Value);
+    public void TestItsOnUnlessTurnedOff()
+    {
+        AddAssert("On", () => new YuukiInMemoryConfigManager().Get<bool>(YuukiSetting.ShowTiming).Value);
+        AddAssert("Not swapped", () => !new YuukiInMemoryConfigManager().Get<bool>(YuukiSetting.SwapTimingColors).Value);
+    }
 
     /// <summary>
-    /// A hold's release is timed against the hold's end, and a Break the skill made a Critical is still as far off as it was.
+    /// A hold's release is timed against the hold's end and says its real error (the release windows are wider, the error
+    /// isn't scaled), and a Break the skill made a Critical is still as far off as it was.
     /// </summary>
     [Test]
     public void TestOtherCriticals()
     {
-        AddStep("A hold let go late", () => show(HitResult.Critical, 50, NoteType.Hold, holdTail: true));
-        AddAssert("LATE", () => saying == "LATE");
+        AddStep("A hold let go 50 ms late", () => show(HitResult.Critical, 50, NoteType.Hold, holdTail: true));
+        AddAssert("LATE +50.0ms", () => line == "LATE +50.0ms");
         AddStep("A Break the skill made a Critical", () => show(HitResult.Critical, -70));
-        AddAssert("EARLY", () => saying == "EARLY");
+        AddAssert("EARLY −70.0ms", () => line == "EARLY −70.0ms");
     }
 }

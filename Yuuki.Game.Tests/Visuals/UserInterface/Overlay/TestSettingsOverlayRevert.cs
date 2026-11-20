@@ -109,7 +109,7 @@ public partial class TestSettingsOverlayRevert : YuukiManualInputManagerTestScen
             checkboxes = all(overlay).OfType<YuukiCheckbox>().ToArray();
             before = checkboxes.Select(c => c.Current.Value).ToArray();
         });
-        AddStep("turn it off", () => config.Get<bool>(YuukiSetting.ShowCriticalTiming).Value = false);
+        AddStep("turn it off", () => config.Get<bool>(YuukiSetting.ShowTiming).Value = false);
         AddAssert("one checkbox follows", () =>
         {
             checkbox = checkboxes.Where((c, i) => c.Current.Value != before[i]).SingleOrDefault();
@@ -117,7 +117,7 @@ public partial class TestSettingsOverlayRevert : YuukiManualInputManagerTestScen
         });
 
         AddStep("tick it", () => checkbox!.Current.Value = true);
-        AddAssert("the setting follows", () => config.Get<bool>(YuukiSetting.ShowCriticalTiming).Value);
+        AddAssert("the setting follows", () => config.Get<bool>(YuukiSetting.ShowTiming).Value);
     }
 
     private static IEnumerable<RevertToDefaultButton> enabledReverts(Drawable root) => all(root).OfType<RevertToDefaultButton>().Where(b => b.Enabled.Value);

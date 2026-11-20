@@ -174,7 +174,13 @@ public enum YuukiSetting
     ResultsVoice,
 
     /// <summary>
-    /// Whether a Critical show EARLY or LATE during play since which way it missed a Bloom.
+    /// Whether a Critical, Break or Hit during play says which way it missed and by how much, as "EARLY −57.6ms" (− early,
+    /// + late, to a tenth of a ms).
     /// </summary>
-    ShowCriticalTiming
+    ShowTiming,
+
+    /// <summary>
+    /// Whether EARLY is red and LATE blue, the other way round from the default (<see cref="Graphics.Colors.TimingColors"/>).
+    /// </summary>
+    SwapTimingColors
 }

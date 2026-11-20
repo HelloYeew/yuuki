@@ -131,7 +131,7 @@ public partial class TestSettingsSearch : YuukiManualInputManagerTestScene
             overlay.ShownSettings.SequenceEqual(new[] { "Frame limiter", "Performance overlay" }));
 
         AddStep("search a keyword: \"bloom\"", () => overlay.SearchText = "bloom");
-        AddAssert("early or late on Critical", () => overlay.ShownSettings.SequenceEqual(new[] { "Early or late on Critical" }));
+        AddAssert("early or late", () => overlay.ShownSettings.SequenceEqual(new[] { "Early or late" }));
 
         AddStep("search a dropdown choice: \"vsync\"", () => overlay.SearchText = "vsync");
         AddAssert("the frame limiter", () => overlay.ShownSettings.Contains("Frame limiter"));

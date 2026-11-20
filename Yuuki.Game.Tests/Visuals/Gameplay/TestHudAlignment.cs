@@ -60,13 +60,13 @@ public partial class TestHudAlignment : TestScene
         AddStep("and the break again", () => popup.Show(new JudgementResult(new BeatmapNote { Type = NoteType.Tap }, HitResult.Break, -30)));
         AddWaitStep("let layout run", 100);
 
-        AddAssert("BREAK and EARLY both centred", () =>
+        AddAssert("BREAK and its timing line both centred", () =>
             find(popup, t => t.Text == "BREAK")?.Anchor == Anchor.TopCentre
-            && find(popup, t => t.Text == "EARLY")?.Anchor == Anchor.TopCentre);
+            && popup.Timing.Anchor == Anchor.TopCentre && popup.Timing.Origin == Anchor.TopCentre);
     }
 
     /// <summary>
-    /// This scene has no settings for it to go by, which is as if <see cref="Yuuki.Game.Configurations.YuukiSetting.ShowCriticalTiming"/> were on.
+    /// This scene has no settings for it to go by, which is as if <see cref="Yuuki.Game.Configurations.YuukiSetting.ShowTiming"/> were on.
     /// </summary>
     [Test]
     public void TestCriticalTimingWithNoSettings()

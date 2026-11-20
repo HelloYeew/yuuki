@@ -329,9 +329,12 @@ public partial class SettingsOverlay : FocusedOverlayContainer
             settingRow("Disable video during play", "Show only the background image while playing. Menus and song select keep the video.",
                 toggle(configManager.Get<bool>(YuukiSetting.DisableGameplayVideo)),
                 "no-video", "performance"),
-            settingRow("Early or late on Critical", "Show EARLY or LATE under a Critical too, so you can tell which way you missed a BLOOM.",
-                toggle(configManager.Get<bool>(YuukiSetting.ShowCriticalTiming)),
-                "fast", "slow", "timing", "judgement", "judgment", "bloom"),
+            settingRow("Early or late", "Under a Critical, Break or Hit, which way you missed a BLOOM and by how much: EARLY −57.6ms or LATE +31.2ms. Minus is early, as on the results screen.",
+                toggle(configManager.Get<bool>(YuukiSetting.ShowTiming)),
+                "fast", "slow", "timing", "milliseconds", "ms", "error", "deviation", "judgement", "judgment", "bloom", "critical"),
+            settingRow("Swap early and late colors", "Red for EARLY and blue for LATE, the other way round.",
+                toggle(configManager.Get<bool>(YuukiSetting.SwapTimingColors)),
+                "fast", "slow", "timing", "red", "blue", "colour", "sdvx"),
             // Only where there's a motor to feel.
             haptics?.IsSupported == true
                 ? settingRow("Haptics", "Feel your hits: a tap for every note you hit, firmer the better the hit, and a buzz for a full combo or a fail.",
